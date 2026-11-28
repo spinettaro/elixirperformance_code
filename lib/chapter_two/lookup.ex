@@ -49,7 +49,7 @@ defmodule ChapterTwo.Lookup.Benchmark do
   end
 
   def mapset_vs_list_vs_ets() do
-    list = Enum.to_list(1..100_000)
+    {list_setup_us, list} = :timer.tc(fn -> Enum.to_list(1..100_000) end)
     persistent_key = {__MODULE__, :lookup_data, make_ref()}
     persistent_before = :persistent_term.info()
 
@@ -73,6 +73,7 @@ defmodule ChapterTwo.Lookup.Benchmark do
 
       IO.inspect(%{
         setup_time_microseconds: %{
+          list: list_setup_us,
           mapset: mapset_setup_us,
           ets_table: ets_table_setup_us,
           ets_inserts: ets_setup_us,
@@ -87,17 +88,19 @@ defmodule ChapterTwo.Lookup.Benchmark do
       Benchee.run(
         %{
           "list" => fn input ->
-            Enum.each(1..100, fn _ -> Enum.member?(list, input) end)
+            Enum.reduce(1..100, false, fn _, _ -> Enum.member?(list, input) end)
           end,
           "mapset" => fn input ->
-            Enum.each(1..100, fn _ -> MapSet.member?(mapset, input) end)
+            Enum.reduce(1..100, false, fn _, _ -> MapSet.member?(mapset, input) end)
           end,
           "ets" => fn input ->
-            Enum.each(1..100, fn _ -> ChapterTwo.KeyValueStore.get(table, input) end)
+            Enum.reduce(1..100, false, fn _, _ -> ChapterTwo.KeyValueStore.get(table, input) end)
           end,
           "persistent_term map" => fn input ->
-            data = :persistent_term.get(persistent_key)
-            Enum.each(1..100, fn _ -> Map.fetch!(data, input) end)
+            Enum.reduce(1..100, false, fn _, _ ->
+              data = :persistent_term.get(persistent_key)
+              Map.fetch!(data, input)
+            end)
           end
         },
         time: 3,

@@ -35,6 +35,20 @@ defmodule ElixirperformanceTest do
     assert :ets.info(table) == :undefined
   end
 
+  test "ETS tables are deleted when their owner exits" do
+    parent = self()
+
+    {owner, monitor} =
+      spawn_monitor(fn ->
+        table = ChapterTwo.KeyValueStore.start()
+        send(parent, {:created, table})
+      end)
+
+    assert_receive {:created, table}
+    assert_receive {:DOWN, ^monitor, :process, ^owner, :normal}
+    assert :ets.info(table) == :undefined
+  end
+
   test "whole-file, streaming, and chunked processing return matching counts" do
     path = temporary_path("file-processing")
     contents = "first line\n\nlast line"
