@@ -1,0 +1,107 @@
+defmodule ElixirperformanceTest do
+  use ExUnit.Case
+  doctest Elixirperformance
+
+  test "list concatenation strategies preserve order and contents" do
+    inputs = [
+      {[], []},
+      {[], [1, 2]},
+      {[1, 2], []},
+      {[1, 2, 1], [3, 4]}
+    ]
+
+    strategies = [
+      &ChapterTwo.Lists.naive_concatenation/2,
+      &ChapterTwo.Lists.inefficient_plus_plus_concatenation/2,
+      &ChapterTwo.Lists.efficient_plus_plus_concatenation/2,
+      &ChapterTwo.Lists.head_tail_concatenation/2
+    ]
+
+    for {left, right} <- inputs, strategy <- strategies do
+      assert strategy.(left, right) == left ++ right
+    end
+  end
+
+  test "ETS key-value storage can be read, updated, measured, and deleted" do
+    table = ChapterTwo.KeyValueStore.start()
+
+    assert ChapterTwo.KeyValueStore.get(table, :missing) == nil
+    assert ChapterTwo.KeyValueStore.put(table, :answer, 42) == :ok
+    assert ChapterTwo.KeyValueStore.get(table, :answer) == 42
+    assert ChapterTwo.KeyValueStore.put(table, :answer, 43) == :ok
+    assert ChapterTwo.KeyValueStore.get(table, :answer) == 43
+    assert ChapterTwo.KeyValueStore.memory_bytes(table) > 0
+    assert ChapterTwo.KeyValueStore.stop(table)
+    assert :ets.info(table) == :undefined
+  end
+
+  test "whole-file, streaming, and chunked processing return matching counts" do
+    path = temporary_path("file-processing")
+    contents = "first line\n\nlast line"
+    File.write!(path, contents)
+
+    try do
+      assert ChapterThree.FileProcessing.count_lines_eager(path) == 3
+      assert ChapterThree.FileProcessing.count_lines_stream(path) == 3
+      assert ChapterThree.FileProcessing.count_bytes_eager(path) == byte_size(contents)
+      assert ChapterThree.FileProcessing.count_bytes_chunked(path) == byte_size(contents)
+
+      memory = ChapterThree.FileProcessing.memory_usage(path)
+      assert memory.file_size_bytes == byte_size(contents)
+      assert memory.eager_sampled_process_memory_bytes > 0
+      assert memory.chunked_sampled_peak_process_memory_bytes > 0
+
+      File.write!(path, "last line\n")
+      assert ChapterThree.FileProcessing.count_lines_eager(path) == 1
+      assert ChapterThree.FileProcessing.count_lines_stream(path) == 1
+
+      File.write!(path, "")
+      assert ChapterThree.FileProcessing.count_lines_eager(path) == 0
+      assert ChapterThree.FileProcessing.count_lines_stream(path) == 0
+    after
+      File.rm!(path)
+    end
+  end
+
+  test "bounded concurrency preserves result order and reports task failures" do
+    assert ChapterFour.Concurrency.map_bounded(1..10, &(&1 * 2), max_concurrency: 2) ==
+             Enum.map(1..10, &(&1 * 2))
+
+    assert_raise RuntimeError, "boom", fn ->
+      ChapterFour.Concurrency.map_bounded([:fail], fn _ -> raise "boom" end, max_concurrency: 1)
+    end
+  end
+
+  test "iodata and binary output match when written" do
+    path = temporary_path("iodata")
+    records = ChapterFive.Iodata.sample_records(3)
+    expected = "1\tcustomer_1\n2\tcustomer_2\n3\tcustomer_3\n"
+
+    try do
+      assert ChapterFive.Iodata.render_binary(records) == expected
+
+      assert records
+             |> ChapterFive.Iodata.render_iodata()
+             |> IO.iodata_to_binary() == expected
+
+      ChapterFive.Iodata.write_records(path, records)
+      assert File.read!(path) == expected
+    after
+      File.rm!(path)
+    end
+  end
+
+  test "single-pass log counting matches the baseline" do
+    logs = ChapterSix.LogReport.sample_logs(100)
+
+    assert ChapterSix.LogReport.count_errors_baseline(logs) == 10
+    assert ChapterSix.LogReport.count_errors_single_pass(logs) == 10
+    assert ChapterSix.LogReport.sample_logs(0) == []
+    assert ChapterSix.LogReport.count_errors_single_pass([]) == 0
+  end
+
+  defp temporary_path(prefix) do
+    name = "#{prefix}-#{System.unique_integer([:positive])}"
+    Path.join(System.tmp_dir!(), name)
+  end
+end
