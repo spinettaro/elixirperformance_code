@@ -30,6 +30,25 @@ defmodule ChapterThree.FileProcessing do
     |> Enum.reduce(0, fn chunk, total -> total + byte_size(chunk) end)
   end
 
+  def count_records_chunked(path) do
+    {carry, complete_records} =
+      path
+      |> File.stream!([], @chunk_size)
+      |> Enum.reduce({<<>>, 0}, fn chunk, {carry, total} ->
+        combined = carry <> chunk
+        parts = :binary.split(combined, "\n", [:global])
+
+        if String.ends_with?(combined, "\n") do
+          {<<>>, total + length(parts) - 1}
+        else
+          remainder = List.last(parts)
+          {remainder, total + length(parts) - 1}
+        end
+      end)
+
+    complete_records + if(carry == "", do: 0, else: 1)
+  end
+
   def memory_usage(path) do
     eager =
       in_isolated_process(fn ->

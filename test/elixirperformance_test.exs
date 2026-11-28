@@ -51,27 +51,42 @@ defmodule ElixirperformanceTest do
 
   test "whole-file, streaming, and chunked processing return matching counts" do
     path = temporary_path("file-processing")
-    contents = "first line\n\nlast line"
-    File.write!(path, contents)
+
+    contents_by_expected_count =
+      [
+        {"", 0},
+        {"last line", 1},
+        {"last line\n", 1},
+        {"first line\n\nlast line", 3},
+        {"first line\n\nlast line\n", 3}
+      ]
 
     try do
+      Enum.each(contents_by_expected_count, fn {contents, expected} ->
+        File.write!(path, contents)
+
+        assert ChapterThree.FileProcessing.count_lines_eager(path) == expected
+        assert ChapterThree.FileProcessing.count_lines_stream(path) == expected
+        assert ChapterThree.FileProcessing.count_records_chunked(path) == expected
+        assert ChapterThree.FileProcessing.count_bytes_eager(path) == byte_size(contents)
+        assert ChapterThree.FileProcessing.count_bytes_chunked(path) == byte_size(contents)
+      end)
+
+      contents = "first line\n\n" <> String.duplicate("x", 70_000)
+      File.write!(path, contents)
+
+      assert ChapterThree.FileProcessing.count_records_chunked(path) == 3
       assert ChapterThree.FileProcessing.count_lines_eager(path) == 3
       assert ChapterThree.FileProcessing.count_lines_stream(path) == 3
-      assert ChapterThree.FileProcessing.count_bytes_eager(path) == byte_size(contents)
-      assert ChapterThree.FileProcessing.count_bytes_chunked(path) == byte_size(contents)
 
       memory = ChapterThree.FileProcessing.memory_usage(path)
       assert memory.file_size_bytes == byte_size(contents)
       assert memory.eager_sampled_process_memory_bytes > 0
       assert memory.chunked_sampled_peak_process_memory_bytes > 0
 
-      File.write!(path, "last line\n")
-      assert ChapterThree.FileProcessing.count_lines_eager(path) == 1
-      assert ChapterThree.FileProcessing.count_lines_stream(path) == 1
-
-      File.write!(path, "")
-      assert ChapterThree.FileProcessing.count_lines_eager(path) == 0
-      assert ChapterThree.FileProcessing.count_lines_stream(path) == 0
+      assert_raise File.Error, fn ->
+        ChapterThree.FileProcessing.count_lines_eager(path <> "-missing")
+      end
     after
       File.rm!(path)
     end
