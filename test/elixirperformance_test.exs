@@ -167,6 +167,9 @@ defmodule ElixirperformanceTest do
 
       ChapterFive.Iodata.write_records(path, records)
       assert File.read!(path) == expected
+
+      ChapterFive.Iodata.write_iodata(path, ChapterFive.Iodata.render_iodata(records))
+      assert File.read!(path) == expected
     after
       File.rm!(path)
     end

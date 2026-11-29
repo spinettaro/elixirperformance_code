@@ -25,6 +25,12 @@ defmodule ChapterFive.Iodata do
     end)
   end
 
+  def write_iodata(path, iodata) do
+    File.open!(path, [:write, :binary], fn device ->
+      :ok = IO.binwrite(device, iodata)
+    end)
+  end
+
   def benchmark do
     records = sample_records()
     expected_bytes = byte_size(render_binary(records))
