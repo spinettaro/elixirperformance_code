@@ -96,8 +96,37 @@ defmodule ElixirperformanceTest do
     assert ChapterFour.Concurrency.map_bounded(1..10, &(&1 * 2), max_concurrency: 2) ==
              Enum.map(1..10, &(&1 * 2))
 
+    work = fn {value, delay} ->
+      Process.sleep(delay)
+      value
+    end
+
+    inputs = [{:first, 30}, {:second, 1}]
+
+    assert ChapterFour.Concurrency.map_bounded(inputs, work, max_concurrency: 2) ==
+             [:first, :second]
+
+    assert ChapterFour.Concurrency.map_bounded(inputs, work,
+             max_concurrency: 2,
+             ordered: false
+           ) == [:second, :first]
+
     assert_raise RuntimeError, "boom", fn ->
       ChapterFour.Concurrency.map_bounded([:fail], fn _ -> raise "boom" end, max_concurrency: 1)
+    end
+  end
+
+  test "bounded concurrency reports task timeouts" do
+    assert_raise RuntimeError, "concurrent task failed: :timeout", fn ->
+      ChapterFour.Concurrency.map_bounded(
+        [:slow],
+        fn _ ->
+          Process.sleep(50)
+          :finished
+        end,
+        max_concurrency: 1,
+        timeout: 1
+      )
     end
   end
 

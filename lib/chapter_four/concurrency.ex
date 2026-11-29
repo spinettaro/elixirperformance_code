@@ -2,7 +2,12 @@ defmodule ChapterFour.Concurrency do
   def map_bounded(enumerable, function, options \\ []) do
     options =
       Keyword.merge(
-        [max_concurrency: System.schedulers_online(), ordered: true, timeout: 15_000],
+        [
+          max_concurrency: System.schedulers_online(),
+          ordered: true,
+          timeout: 15_000,
+          on_timeout: :kill_task
+        ],
         options
       )
 
