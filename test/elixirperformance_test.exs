@@ -92,6 +92,29 @@ defmodule ElixirperformanceTest do
     end
   end
 
+  test "eager and streaming order searches match, while streaming stops after the limit" do
+    parent = self()
+    expected = Enum.map(1..10, fn index -> %{id: index * 100, delayed?: true} end)
+
+    lazy_source =
+      Stream.map(1..100_000, fn id ->
+        if id == 100_000, do: send(parent, :lazy_source_exhausted)
+        id
+      end)
+
+    assert ChapterThree.Streaming.first_delayed_orders_stream(lazy_source) == expected
+    refute_received :lazy_source_exhausted
+
+    eager_source =
+      Stream.map(1..100_000, fn id ->
+        if id == 100_000, do: send(parent, :eager_source_exhausted)
+        id
+      end)
+
+    assert ChapterThree.Streaming.first_delayed_orders_eager(eager_source) == expected
+    assert_received :eager_source_exhausted
+  end
+
   test "bounded concurrency preserves result order and reports task failures" do
     assert ChapterFour.Concurrency.map_bounded(1..10, &(&1 * 2), max_concurrency: 2) ==
              Enum.map(1..10, &(&1 * 2))
