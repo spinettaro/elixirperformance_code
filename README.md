@@ -45,10 +45,11 @@ ChapterFour.Concurrency.benchmark(
 )
 ChapterFive.Iodata.benchmark()
 ChapterSix.LogReport.benchmark()
+ChapterSix.LogReport.benchmark(50_000_000)
 ```
 
-The file-processing examples need a readable file path. The concurrency,
-iodata, lookup, and log-report benchmarks build their own sample inputs.
+The file-processing examples need a readable file path. The concurrency, iodata, lookup, and 1BRC-style benchmarks build their own
+sample inputs.
 Some benchmarks run for several seconds and print environment and memory
 details; check the function being run before starting a long comparison.
 
@@ -64,7 +65,7 @@ details; check the function being run before starting a long comparison.
 | Streaming Data and Memory Efficiency | `lib/chapter_three` — lazy pipelines and file processing |
 | Concurrency and the BEAM | `lib/chapter_four` — bounded concurrency |
 | Efficient binaries and iodata | `lib/chapter_five` — binary and iodata output |
-| End-to-end optimization case study | `lib/chapter_six` — log-report optimization |
+| End-to-end optimization case study | `lib/chapter_six` — 1BRC-style file, aggregation, and report workload |
 | Appendices | No code; reference material and checklists |
 
 `lib/chapter_two` intentionally supports both the data-structures and lookup

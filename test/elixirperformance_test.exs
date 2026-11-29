@@ -186,13 +186,30 @@ defmodule ElixirperformanceTest do
     refute File.exists?(missing_directory)
   end
 
-  test "single-pass log counting matches the baseline" do
-    logs = ChapterSix.LogReport.sample_logs(100)
+  test "1BRC-style baseline and optimized workloads produce the same report" do
+    input_path = temporary_path("elixir-1brc")
 
-    assert ChapterSix.LogReport.count_errors_baseline(logs) == 10
-    assert ChapterSix.LogReport.count_errors_single_pass(logs) == 10
-    assert ChapterSix.LogReport.sample_logs(0) == []
-    assert ChapterSix.LogReport.count_errors_single_pass([]) == 0
+    try do
+      ChapterSix.LogReport.write_fixture(input_path, 1_000)
+      assert {:ok, report} = ChapterSix.LogReport.verify(input_path)
+      assert String.contains?(report, "Hamburg=")
+      assert String.contains?(report, "Berlin=")
+      refute String.starts_with?(report, "\n")
+    after
+      File.rm(input_path)
+    end
+  end
+
+  test "1BRC-style fixture supports an empty input" do
+    input_path = temporary_path("elixir-1brc-empty")
+
+    try do
+      ChapterSix.LogReport.write_fixture(input_path, 0)
+      assert {:ok, report} = ChapterSix.LogReport.verify(input_path)
+      assert report == ""
+    after
+      File.rm(input_path)
+    end
   end
 
   defp temporary_path(prefix) do
