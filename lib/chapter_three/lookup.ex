@@ -1,4 +1,4 @@
-defmodule ChapterTwo.Lookup.Benchmark do
+defmodule ChapterThree.Lookup.Benchmark do
   def mapset_vs_list() do
     list = Enum.to_list(1..100_000)
     mapset = MapSet.new(list)
@@ -53,14 +53,14 @@ defmodule ChapterTwo.Lookup.Benchmark do
     persistent_key = {__MODULE__, :lookup_data, make_ref()}
     persistent_before = :persistent_term.info()
 
-    {ets_table_setup_us, table} = :timer.tc(&ChapterTwo.KeyValueStore.start/0)
+    {ets_table_setup_us, table} = :timer.tc(&ChapterThree.KeyValueStore.start/0)
 
     try do
       {mapset_setup_us, mapset} = :timer.tc(fn -> MapSet.new(list) end)
 
       {ets_setup_us, _} =
         :timer.tc(fn ->
-          Enum.each(list, fn item -> ChapterTwo.KeyValueStore.put(table, item, true) end)
+          Enum.each(list, fn item -> ChapterThree.KeyValueStore.put(table, item, true) end)
         end)
 
       {persistent_map_setup_us, persistent_map} =
@@ -80,7 +80,7 @@ defmodule ChapterTwo.Lookup.Benchmark do
           persistent_map: persistent_map_setup_us,
           persistent_term_put: persistent_put_us
         },
-        ets_memory_bytes: ChapterTwo.KeyValueStore.memory_bytes(table),
+        ets_memory_bytes: ChapterThree.KeyValueStore.memory_bytes(table),
         persistent_term_info_before: persistent_before,
         persistent_term_info_after: persistent_after
       })
@@ -94,7 +94,7 @@ defmodule ChapterTwo.Lookup.Benchmark do
             Enum.reduce(1..100, false, fn _, _ -> MapSet.member?(mapset, input) end)
           end,
           "ets" => fn input ->
-            Enum.reduce(1..100, false, fn _, _ -> ChapterTwo.KeyValueStore.get(table, input) end)
+            Enum.reduce(1..100, false, fn _, _ -> ChapterThree.KeyValueStore.get(table, input) end)
           end,
           "persistent_term map" => fn input ->
             Enum.reduce(1..100, false, fn _, _ ->
@@ -112,7 +112,7 @@ defmodule ChapterTwo.Lookup.Benchmark do
       )
     after
       :persistent_term.erase(persistent_key)
-      ChapterTwo.KeyValueStore.stop(table)
+      ChapterThree.KeyValueStore.stop(table)
     end
   end
 end

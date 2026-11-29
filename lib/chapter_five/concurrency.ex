@@ -1,4 +1,4 @@
-defmodule ChapterFour.Concurrency do
+defmodule ChapterFive.Concurrency do
   def map_bounded(enumerable, function, options \\ []) do
     options =
       Keyword.merge(

@@ -37,17 +37,17 @@ section has a benchmark:
 ```elixir
 ChapterOne.Benchmark.benchmarking_fibonacci()
 ChapterTwo.Lists.Benchmark.concatenation()
-ChapterTwo.Lookup.Benchmark.mapset_vs_list_vs_ets()
-ChapterThree.FileProcessing.benchmark_bytes("path/to/a/file")
-ChapterThree.FileProcessing.memory_usage("path/to/a/file")
-ChapterFour.Concurrency.benchmark(
+ChapterThree.Lookup.Benchmark.mapset_vs_list_vs_ets()
+ChapterFour.FileProcessing.benchmark_bytes("path/to/a/file")
+ChapterFour.FileProcessing.memory_usage("path/to/a/file")
+ChapterFive.Concurrency.benchmark(
   1..10_000,
   fn value -> :crypto.hash(:sha256, Integer.to_string(value)) end,
   max_concurrency: System.schedulers_online()
 )
-ChapterFive.Iodata.benchmark()
-ChapterSix.LogReport.benchmark()
-ChapterSix.LogReport.benchmark(50_000_000)
+ChapterSix.Iodata.benchmark()
+ChapterSeven.LogReport.benchmark()
+ChapterSeven.LogReport.benchmark(50_000_000)
 ```
 
 The file-processing examples need a readable file path. The concurrency, iodata, lookup, and 1BRC-style benchmarks build their own
@@ -63,16 +63,15 @@ details; check the function being run before starting a long comparison.
 | Prerequisites | No code; explains requirements and setup |
 | Performance fundamentals | `lib/chapter_one` — profiling and Fibonacci |
 | Working effectively with Elixir Data Structures | `lib/chapter_two` — lists and data-structure examples |
-| Lookup storage | `lib/chapter_two` — lookup, ETS, and `:persistent_term` examples |
-| Streaming Data and Memory Efficiency | `lib/chapter_three` — lazy pipelines and file processing |
-| Concurrency and the BEAM | `lib/chapter_four` — bounded concurrency |
-| Efficient binaries and iodata | `lib/chapter_five` — binary and iodata output |
-| End-to-end optimization case study | `lib/chapter_six` — 1BRC-style file, aggregation, and report workload |
+| Lookup Storage: Choosing for Access, Updates, and Lifetime | `lib/chapter_three` — lookup, ETS, and `:persistent_term` examples |
+| Streaming Data and Memory Efficiency | `lib/chapter_four` — lazy pipelines and file processing |
+| Concurrency and the BEAM | `lib/chapter_five` — bounded concurrency |
+| Efficient binaries and iodata | `lib/chapter_six` — binary and iodata output |
+| End-to-end optimization case study | `lib/chapter_seven` — 1BRC-style file, aggregation, and report workload |
 | Appendices | No code; reference material and checklists |
 
-`lib/chapter_two` intentionally supports both the data-structures and lookup
-chapters. The `ChapterOne` through `ChapterSix` module namespaces follow these
-code groups, not the chapter positions in the book's table of contents.
+The `ChapterOne` through `ChapterSeven` module namespaces follow the code
+groups and their order in the book.
 `test/` contains focused correctness and lifecycle tests for the examples.
 
 The book repository contains the Markua manuscript and chapter order.

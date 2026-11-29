@@ -1,4 +1,4 @@
-defmodule ChapterTwo.KeyValueStore do
+defmodule ChapterThree.KeyValueStore do
   @doc """
   Create an ETS set. The process that calls this function owns the table.
   """

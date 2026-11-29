@@ -1,4 +1,4 @@
-defmodule ChapterFive.Iodata do
+defmodule ChapterSix.Iodata do
   def sample_records(count \\ 10_000)
 
   def sample_records(0), do: []

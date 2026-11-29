@@ -1,4 +1,4 @@
-defmodule ChapterSix.LogReport do
+defmodule ChapterSeven.LogReport do
   @stations ~w(Hamburg Berlin London Tokyo Sydney Auckland Lima Oslo Paris Cairo Mumbai Nairobi)
   @chunk_size 64 * 1024
 

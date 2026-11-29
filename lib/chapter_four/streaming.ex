@@ -1,4 +1,4 @@
-defmodule ChapterThree.Streaming do
+defmodule ChapterFour.Streaming do
   @delay_interval 100
 
   def first_delayed_orders_eager(order_ids, limit \\ 10) do

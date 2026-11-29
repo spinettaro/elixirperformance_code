@@ -1,4 +1,4 @@
-defmodule ChapterThree.FileProcessing do
+defmodule ChapterFour.FileProcessing do
   @chunk_size 64 * 1024
 
   def count_lines_eager(path) do

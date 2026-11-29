@@ -30,15 +30,15 @@ defmodule ElixirPerformanceTest do
   end
 
   test "ETS key-value storage can be read, updated, measured, and deleted" do
-    table = ChapterTwo.KeyValueStore.start()
+    table = ChapterThree.KeyValueStore.start()
 
-    assert ChapterTwo.KeyValueStore.get(table, :missing) == nil
-    assert ChapterTwo.KeyValueStore.put(table, :answer, 42) == :ok
-    assert ChapterTwo.KeyValueStore.get(table, :answer) == 42
-    assert ChapterTwo.KeyValueStore.put(table, :answer, 43) == :ok
-    assert ChapterTwo.KeyValueStore.get(table, :answer) == 43
-    assert ChapterTwo.KeyValueStore.memory_bytes(table) > 0
-    assert ChapterTwo.KeyValueStore.stop(table)
+    assert ChapterThree.KeyValueStore.get(table, :missing) == nil
+    assert ChapterThree.KeyValueStore.put(table, :answer, 42) == :ok
+    assert ChapterThree.KeyValueStore.get(table, :answer) == 42
+    assert ChapterThree.KeyValueStore.put(table, :answer, 43) == :ok
+    assert ChapterThree.KeyValueStore.get(table, :answer) == 43
+    assert ChapterThree.KeyValueStore.memory_bytes(table) > 0
+    assert ChapterThree.KeyValueStore.stop(table)
     assert :ets.info(table) == :undefined
   end
 
@@ -47,7 +47,7 @@ defmodule ElixirPerformanceTest do
 
     {owner, monitor} =
       spawn_monitor(fn ->
-        table = ChapterTwo.KeyValueStore.start()
+        table = ChapterThree.KeyValueStore.start()
         send(parent, {:created, table})
       end)
 
@@ -72,27 +72,27 @@ defmodule ElixirPerformanceTest do
       Enum.each(contents_by_expected_count, fn {contents, expected} ->
         File.write!(path, contents)
 
-        assert ChapterThree.FileProcessing.count_lines_eager(path) == expected
-        assert ChapterThree.FileProcessing.count_lines_stream(path) == expected
-        assert ChapterThree.FileProcessing.count_records_chunked(path) == expected
-        assert ChapterThree.FileProcessing.count_bytes_eager(path) == byte_size(contents)
-        assert ChapterThree.FileProcessing.count_bytes_chunked(path) == byte_size(contents)
+        assert ChapterFour.FileProcessing.count_lines_eager(path) == expected
+        assert ChapterFour.FileProcessing.count_lines_stream(path) == expected
+        assert ChapterFour.FileProcessing.count_records_chunked(path) == expected
+        assert ChapterFour.FileProcessing.count_bytes_eager(path) == byte_size(contents)
+        assert ChapterFour.FileProcessing.count_bytes_chunked(path) == byte_size(contents)
       end)
 
       contents = "first line\n\n" <> String.duplicate("x", 70_000)
       File.write!(path, contents)
 
-      assert ChapterThree.FileProcessing.count_records_chunked(path) == 3
-      assert ChapterThree.FileProcessing.count_lines_eager(path) == 3
-      assert ChapterThree.FileProcessing.count_lines_stream(path) == 3
+      assert ChapterFour.FileProcessing.count_records_chunked(path) == 3
+      assert ChapterFour.FileProcessing.count_lines_eager(path) == 3
+      assert ChapterFour.FileProcessing.count_lines_stream(path) == 3
 
-      memory = ChapterThree.FileProcessing.memory_usage(path)
+      memory = ChapterFour.FileProcessing.memory_usage(path)
       assert memory.file_size_bytes == byte_size(contents)
       assert memory.eager_sampled_process_memory_bytes > 0
       assert memory.chunked_sampled_peak_process_memory_bytes > 0
 
       assert_raise File.Error, fn ->
-        ChapterThree.FileProcessing.count_lines_eager(path <> "-missing")
+        ChapterFour.FileProcessing.count_lines_eager(path <> "-missing")
       end
     after
       File.rm!(path)
@@ -109,7 +109,7 @@ defmodule ElixirPerformanceTest do
         id
       end)
 
-    assert ChapterThree.Streaming.first_delayed_orders_stream(lazy_source) == expected
+    assert ChapterFour.Streaming.first_delayed_orders_stream(lazy_source) == expected
     refute_received :lazy_source_exhausted
 
     eager_source =
@@ -118,12 +118,12 @@ defmodule ElixirPerformanceTest do
         id
       end)
 
-    assert ChapterThree.Streaming.first_delayed_orders_eager(eager_source) == expected
+    assert ChapterFour.Streaming.first_delayed_orders_eager(eager_source) == expected
     assert_received :eager_source_exhausted
   end
 
   test "bounded concurrency preserves result order and reports task failures" do
-    assert ChapterFour.Concurrency.map_bounded(1..10, &(&1 * 2), max_concurrency: 2) ==
+    assert ChapterFive.Concurrency.map_bounded(1..10, &(&1 * 2), max_concurrency: 2) ==
              Enum.map(1..10, &(&1 * 2))
 
     work = fn {value, delay} ->
@@ -133,22 +133,22 @@ defmodule ElixirPerformanceTest do
 
     inputs = [{:first, 30}, {:second, 1}]
 
-    assert ChapterFour.Concurrency.map_bounded(inputs, work, max_concurrency: 2) ==
+    assert ChapterFive.Concurrency.map_bounded(inputs, work, max_concurrency: 2) ==
              [:first, :second]
 
-    assert ChapterFour.Concurrency.map_bounded(inputs, work,
+    assert ChapterFive.Concurrency.map_bounded(inputs, work,
              max_concurrency: 2,
              ordered: false
            ) == [:second, :first]
 
     assert_raise RuntimeError, "boom", fn ->
-      ChapterFour.Concurrency.map_bounded([:fail], fn _ -> raise "boom" end, max_concurrency: 1)
+      ChapterFive.Concurrency.map_bounded([:fail], fn _ -> raise "boom" end, max_concurrency: 1)
     end
   end
 
   test "bounded concurrency reports task timeouts" do
     assert_raise RuntimeError, "concurrent task failed: :timeout", fn ->
-      ChapterFour.Concurrency.map_bounded(
+      ChapterFive.Concurrency.map_bounded(
         [:slow],
         fn _ ->
           Process.sleep(50)
@@ -161,7 +161,7 @@ defmodule ElixirPerformanceTest do
   end
 
   test "chunked bounded mapping preserves order and nested results" do
-    assert ChapterFour.Concurrency.map_bounded_chunked(
+    assert ChapterFive.Concurrency.map_bounded_chunked(
              1..5,
              &(&1 * 2),
              2,
@@ -170,38 +170,38 @@ defmodule ElixirPerformanceTest do
 
     nested_results = fn value -> [value, [value]] end
 
-    assert ChapterFour.Concurrency.map_bounded_chunked(
+    assert ChapterFive.Concurrency.map_bounded_chunked(
              [:first, :second],
              nested_results,
              2,
              max_concurrency: 2
            ) == Enum.map([:first, :second], nested_results)
 
-    assert ChapterFour.Concurrency.map_bounded_chunked([], & &1, 2) == []
+    assert ChapterFive.Concurrency.map_bounded_chunked([], & &1, 2) == []
   end
 
   test "granularity benchmark requires ordered results for equivalence checks" do
     assert_raise ArgumentError, "benchmark_granularity/4 requires ordered results", fn ->
-      ChapterFour.Concurrency.benchmark_granularity([:item], & &1, 1, ordered: false)
+      ChapterFive.Concurrency.benchmark_granularity([:item], & &1, 1, ordered: false)
     end
   end
 
   test "iodata and binary output match when written" do
     path = temporary_path("iodata")
-    records = ChapterFive.Iodata.sample_records(3)
+    records = ChapterSix.Iodata.sample_records(3)
     expected = "1\tcustomer_1\n2\tcustomer_2\n3\tcustomer_3\n"
 
     try do
-      assert ChapterFive.Iodata.render_binary(records) == expected
+      assert ChapterSix.Iodata.render_binary(records) == expected
 
-      iodata = ChapterFive.Iodata.render_iodata(records)
+      iodata = ChapterSix.Iodata.render_iodata(records)
       assert IO.iodata_to_binary(iodata) == expected
       assert :erlang.iolist_size(iodata) == byte_size(expected)
 
-      ChapterFive.Iodata.write_records(path, records)
+      ChapterSix.Iodata.write_records(path, records)
       assert File.read!(path) == expected
 
-      ChapterFive.Iodata.write_iodata(path, ChapterFive.Iodata.render_iodata(records))
+      ChapterSix.Iodata.write_iodata(path, ChapterSix.Iodata.render_iodata(records))
       assert File.read!(path) == expected
     after
       File.rm!(path)
@@ -215,7 +215,7 @@ defmodule ElixirPerformanceTest do
     path = Path.join(missing_directory, "report.txt")
 
     assert_raise File.Error, fn ->
-      ChapterFive.Iodata.write_records(path, ChapterFive.Iodata.sample_records(1))
+      ChapterSix.Iodata.write_records(path, ChapterSix.Iodata.sample_records(1))
     end
 
     refute File.exists?(path)
@@ -226,8 +226,8 @@ defmodule ElixirPerformanceTest do
     input_path = temporary_path("elixir-1brc")
 
     try do
-      ChapterSix.LogReport.write_fixture(input_path, 1_000)
-      assert {:ok, report} = ChapterSix.LogReport.verify(input_path)
+      ChapterSeven.LogReport.write_fixture(input_path, 1_000)
+      assert {:ok, report} = ChapterSeven.LogReport.verify(input_path)
       assert String.contains?(report, "Hamburg=")
       assert String.contains?(report, "Berlin=")
       refute String.starts_with?(report, "\n")
@@ -240,8 +240,8 @@ defmodule ElixirPerformanceTest do
     input_path = temporary_path("elixir-1brc-empty")
 
     try do
-      ChapterSix.LogReport.write_fixture(input_path, 0)
-      assert {:ok, report} = ChapterSix.LogReport.verify(input_path)
+      ChapterSeven.LogReport.write_fixture(input_path, 0)
+      assert {:ok, report} = ChapterSeven.LogReport.verify(input_path)
       assert report == ""
     after
       File.rm(input_path)
