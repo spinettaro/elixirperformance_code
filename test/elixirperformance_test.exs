@@ -153,6 +153,32 @@ defmodule ElixirperformanceTest do
     end
   end
 
+  test "chunked bounded mapping preserves order and nested results" do
+    assert ChapterFour.Concurrency.map_bounded_chunked(
+             1..5,
+             &(&1 * 2),
+             2,
+             max_concurrency: 2
+           ) == [2, 4, 6, 8, 10]
+
+    nested_results = fn value -> [value, [value]] end
+
+    assert ChapterFour.Concurrency.map_bounded_chunked(
+             [:first, :second],
+             nested_results,
+             2,
+             max_concurrency: 2
+           ) == Enum.map([:first, :second], nested_results)
+
+    assert ChapterFour.Concurrency.map_bounded_chunked([], & &1, 2) == []
+  end
+
+  test "granularity benchmark requires ordered results for equivalence checks" do
+    assert_raise ArgumentError, "benchmark_granularity/4 requires ordered results", fn ->
+      ChapterFour.Concurrency.benchmark_granularity([:item], & &1, 1, ordered: false)
+    end
+  end
+
   test "iodata and binary output match when written" do
     path = temporary_path("iodata")
     records = ChapterFive.Iodata.sample_records(3)
