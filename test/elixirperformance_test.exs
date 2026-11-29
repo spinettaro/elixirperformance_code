@@ -138,15 +138,29 @@ defmodule ElixirperformanceTest do
     try do
       assert ChapterFive.Iodata.render_binary(records) == expected
 
-      assert records
-             |> ChapterFive.Iodata.render_iodata()
-             |> IO.iodata_to_binary() == expected
+      iodata = ChapterFive.Iodata.render_iodata(records)
+      assert IO.iodata_to_binary(iodata) == expected
+      assert :erlang.iolist_size(iodata) == byte_size(expected)
 
       ChapterFive.Iodata.write_records(path, records)
       assert File.read!(path) == expected
     after
       File.rm!(path)
     end
+  end
+
+  test "invalid report destinations raise without leaving a temporary file" do
+    missing_directory =
+      Path.join(System.tmp_dir!(), "iodata-missing-#{System.unique_integer([:positive])}")
+
+    path = Path.join(missing_directory, "report.txt")
+
+    assert_raise File.Error, fn ->
+      ChapterFive.Iodata.write_records(path, ChapterFive.Iodata.sample_records(1))
+    end
+
+    refute File.exists?(path)
+    refute File.exists?(missing_directory)
   end
 
   test "single-pass log counting matches the baseline" do
