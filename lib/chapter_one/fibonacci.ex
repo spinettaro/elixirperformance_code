@@ -10,6 +10,7 @@ defmodule ChapterOne.FibonacciOptimized do
   end
 
   defp fib(0, {a, _}), do: a
+
   defp fib(n, {a, b}) when n > 0 do
     fib(n - 1, {b, a + b})
   end

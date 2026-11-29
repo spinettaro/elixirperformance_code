@@ -1,6 +1,13 @@
-defmodule ElixirperformanceTest do
+defmodule ElixirPerformanceTest do
   use ExUnit.Case
-  doctest Elixirperformance
+
+  test "recursive and optimized Fibonacci implementations return matching values" do
+    for n <- 0..30 do
+      assert ChapterOne.Fibonacci.fib(n) == ChapterOne.FibonacciOptimized.fib(n)
+    end
+
+    assert ChapterOne.Fibonacci.fib(40) == 102_334_155
+  end
 
   test "list concatenation strategies preserve order and contents" do
     inputs = [

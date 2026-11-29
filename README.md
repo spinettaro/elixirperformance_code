@@ -35,6 +35,8 @@ code-bearing section. These are selected entry points; not every book
 section has a benchmark:
 
 ```elixir
+ChapterOne.Benchmark.benchmarking_fibonacci()
+ChapterTwo.Lists.Benchmark.concatenation()
 ChapterTwo.Lookup.Benchmark.mapset_vs_list_vs_ets()
 ChapterThree.FileProcessing.benchmark_bytes("path/to/a/file")
 ChapterThree.FileProcessing.memory_usage("path/to/a/file")
@@ -73,6 +75,4 @@ chapters. The `ChapterOne` through `ChapterSix` module namespaces follow these
 code groups, not the chapter positions in the book's table of contents.
 `test/` contains focused correctness and lifecycle tests for the examples.
 
-The book repository contains the Markua manuscript and chapter order. This
-companion repository is private during manuscript work and is planned to
-become public when the book is published.
+The book repository contains the Markua manuscript and chapter order.
