@@ -219,6 +219,116 @@ defmodule ElixirPerformanceTest do
     assert_raise ArgumentError, "benchmark_granularity/4 requires ordered results", fn ->
       ChapterFive.Concurrency.benchmark_granularity([:item], & &1, 1, ordered: false)
     end
+
+    assert_raise ArgumentError, "benchmark_limits/5 requires ordered results", fn ->
+      ChapterFive.Concurrency.benchmark_limits([:item], & &1, 1, [1], ordered: false)
+    end
+  end
+
+  test "a task stream never runs more tasks than max_concurrency" do
+    active = :atomics.new(1, [])
+    peak = :atomics.new(1, [])
+
+    work = fn item ->
+      now_active = :atomics.add_get(active, 1, 1)
+      :atomics.put(peak, 1, max(:atomics.get(peak, 1), now_active))
+      Process.sleep(5)
+      :atomics.sub(active, 1, 1)
+      item
+    end
+
+    assert ChapterFive.Concurrency.map_bounded(1..40, work, max_concurrency: 3) ==
+             Enum.to_list(1..40)
+
+    assert :atomics.get(peak, 1) in 2..3
+  end
+
+  test "a stalled consumer stops the stream from admitting more work" do
+    started = :counters.new(1, [])
+
+    stream =
+      Task.async_stream(
+        1..1_000,
+        fn item ->
+          :counters.add(started, 1, 1)
+          item
+        end,
+        max_concurrency: 4
+      )
+
+    Enum.reduce_while(stream, nil, fn _result, _acc ->
+      Process.sleep(100)
+      {:halt, :counters.get(started, 1)}
+    end)
+    |> then(fn started_while_stalled -> assert started_while_stalled == 4 end)
+  end
+
+  test "ordered results are buffered behind a slow first item, unordered are not" do
+    finished = :counters.new(1, [])
+
+    work = fn
+      1 ->
+        Process.sleep(200)
+        1
+
+      item ->
+        :counters.add(finished, 1, 1)
+        item
+    end
+
+    finished_when_first_arrives = fn options ->
+      :counters.put(finished, 1, 0)
+
+      1..20
+      |> Task.async_stream(work, [max_concurrency: 4] ++ options)
+      |> Enum.reduce_while(nil, fn {:ok, first}, _ ->
+        {:halt, {first, :counters.get(finished, 1)}}
+      end)
+    end
+
+    assert finished_when_first_arrives.(ordered: true) == {1, 19}
+    assert {first, finished_count} = finished_when_first_arrives.(ordered: false)
+    assert first != 1
+    assert finished_count < 19
+  end
+
+  test "limiting input upstream starts less work than taking results downstream" do
+    started = :counters.new(1, [])
+
+    work = fn item ->
+      :counters.add(started, 1, 1)
+      Process.sleep(20)
+      item
+    end
+
+    upstream =
+      1..100 |> Stream.take(10) |> Task.async_stream(work, max_concurrency: 4) |> Enum.to_list()
+
+    assert length(upstream) == 10
+    assert :counters.get(started, 1) == 10
+
+    :counters.put(started, 1, 0)
+    downstream = 1..100 |> Task.async_stream(work, max_concurrency: 4) |> Enum.take(10)
+    assert length(downstream) == 10
+    assert :counters.get(started, 1) > 10
+  end
+
+  test "a stalled receiver's mailbox grows without a bound" do
+    parent = self()
+
+    receiver =
+      spawn(fn ->
+        send(parent, {:ready, self()})
+
+        receive do
+          :release -> :stopped
+        end
+      end)
+
+    assert_receive {:ready, ^receiver}
+    Enum.each(1..1_000, &send(receiver, {:work, &1}))
+    assert {:message_queue_len, 1_000} = Process.info(receiver, :message_queue_len)
+    send(receiver, :release)
   end
 
   test "binary, appended, iodata, and written output contain the same bytes" do

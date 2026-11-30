@@ -55,6 +55,25 @@ defmodule ChapterFive.Concurrency do
     Benchee.run(Map.new(scenarios), time: 5, memory_time: 2)
   end
 
+  def benchmark_limits(enumerable, function, chunk_size, limits, options \\ []) do
+    if Keyword.get(options, :ordered, true) != true do
+      raise ArgumentError, "benchmark_limits/5 requires ordered results"
+    end
+
+    scenarios =
+      [{"sequential", fn -> Enum.map(enumerable, function) end}] ++
+        Enum.map(limits, fn limit ->
+          options = Keyword.put(options, :max_concurrency, limit)
+
+          {"batches of #{chunk_size} / max_concurrency #{limit}",
+           fn -> map_bounded_chunked(enumerable, function, chunk_size, options) end}
+        end)
+
+    assert_equivalent_results!(scenarios, enumerable, function)
+
+    Benchee.run(Map.new(scenarios), time: 5, memory_time: 2)
+  end
+
   defp apply_safely(function, item) do
     try do
       {:returned, function.(item)}
