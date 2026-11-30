@@ -221,25 +221,70 @@ defmodule ElixirPerformanceTest do
     end
   end
 
-  test "iodata and binary output match when written" do
+  test "binary, appended, iodata, and written output contain the same bytes" do
     path = temporary_path("iodata")
     records = ChapterSix.Iodata.sample_records(3)
     expected = "1\tcustomer_1\n2\tcustomer_2\n3\tcustomer_3\n"
 
     try do
       assert ChapterSix.Iodata.render_binary(records) == expected
+      assert ChapterSix.Iodata.render_binary_appended(records) == expected
 
       iodata = ChapterSix.Iodata.render_iodata(records)
       assert IO.iodata_to_binary(iodata) == expected
       assert :erlang.iolist_size(iodata) == byte_size(expected)
+      assert byte_size(expected) == 39
 
-      ChapterSix.Iodata.write_records(path, records)
-      assert File.read!(path) == expected
-
-      ChapterSix.Iodata.write_iodata(path, ChapterSix.Iodata.render_iodata(records))
-      assert File.read!(path) == expected
+      for write <- [
+            fn -> ChapterSix.Iodata.write_records(path, records) end,
+            fn -> ChapterSix.Iodata.write_iodata(path, iodata) end,
+            fn -> ChapterSix.Iodata.write_binary(path, expected) end
+          ] do
+        write.()
+        assert File.read!(path) == expected
+      end
     after
-      File.rm!(path)
+      File.rm(path)
+    end
+  end
+
+  test "empty reports are empty in every representation" do
+    path = temporary_path("iodata-empty")
+
+    try do
+      assert ChapterSix.Iodata.render_binary([]) == ""
+      assert ChapterSix.Iodata.render_binary_appended([]) == ""
+      assert ChapterSix.Iodata.render_iodata([]) == []
+
+      ChapterSix.Iodata.write_iodata(path, ChapterSix.Iodata.render_iodata([]))
+      assert File.read!(path) == ""
+    after
+      File.rm(path)
+    end
+  end
+
+  test "invalid iodata is rejected by its consumer and partial output remains" do
+    path = temporary_path("iodata-invalid")
+    records = [{1, "a"}, {2, :not_iodata}]
+
+    try do
+      assert [["1", "\t", "a", "\n"], ["2", "\t", :not_iodata, "\n"]] ==
+               ChapterSix.Iodata.render_iodata(records)
+
+      assert_raise ArgumentError, fn ->
+        records |> ChapterSix.Iodata.render_iodata() |> IO.iodata_to_binary()
+      end
+
+      assert_raise ArgumentError, fn ->
+        ChapterSix.Iodata.write_iodata(path, ChapterSix.Iodata.render_iodata(records))
+      end
+
+      assert File.read!(path) == ""
+
+      assert_raise ArgumentError, fn -> ChapterSix.Iodata.write_records(path, records) end
+      assert File.read!(path) == "1\ta\n"
+    after
+      File.rm(path)
     end
   end
 

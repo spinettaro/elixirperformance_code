@@ -13,6 +13,12 @@ defmodule ChapterSix.Iodata do
     |> IO.iodata_to_binary()
   end
 
+  def render_binary_appended(records) do
+    Enum.reduce(records, "", fn {id, name}, report ->
+      report <> Integer.to_string(id) <> "\t" <> name <> "\n"
+    end)
+  end
+
   def render_iodata(records) do
     Enum.map(records, fn {id, name} -> [Integer.to_string(id), "\t", name, "\n"] end)
   end
@@ -31,14 +37,25 @@ defmodule ChapterSix.Iodata do
     end)
   end
 
+  def write_binary(path, binary) when is_binary(binary) do
+    File.open!(path, [:write, :binary], fn device ->
+      :ok = IO.binwrite(device, binary)
+    end)
+  end
+
   def benchmark do
     records = sample_records()
-    expected_bytes = byte_size(render_binary(records))
-    IO.inspect(%{record_count: length(records), output_bytes: expected_bytes})
+    expected = render_binary(records)
+
+    ^expected = render_binary_appended(records)
+    ^expected = records |> render_iodata() |> IO.iodata_to_binary()
+
+    IO.inspect(%{record_count: length(records), output_bytes: byte_size(expected)})
 
     Benchee.run(
       %{
-        "binary output" => fn -> render_binary(records) end,
+        "binary rows, then flattened" => fn -> render_binary(records) end,
+        "binary appended with <>" => fn -> render_binary_appended(records) end,
         "iodata output" => fn -> render_iodata(records) end,
         "iodata flattened to binary" => fn ->
           records
@@ -49,6 +66,38 @@ defmodule ChapterSix.Iodata do
       time: 5,
       memory_time: 2
     )
+  end
+
+  def benchmark_files do
+    records = sample_records()
+    expected = render_binary(records)
+    path = Path.join(System.tmp_dir!(), "iodata-benchmark-#{System.unique_integer([:positive])}")
+
+    writers = %{
+      "one IO.binwrite per row" => fn -> write_records(path, records) end,
+      "one IO.binwrite with iodata" => fn ->
+        write_iodata(path, render_iodata(records))
+      end,
+      "one IO.binwrite with binary rows, flattened" => fn ->
+        write_binary(path, render_binary(records))
+      end,
+      "one IO.binwrite with binary appended" => fn ->
+        write_binary(path, render_binary_appended(records))
+      end,
+      "File.write! with iodata" => fn -> File.write!(path, render_iodata(records)) end
+    }
+
+    try do
+      for {name, write} <- writers do
+        write.()
+        ^expected = File.read!(path)
+        IO.puts("#{name}: wrote #{byte_size(expected)} bytes")
+      end
+
+      Benchee.run(writers, time: 5, memory_time: 2)
+    after
+      File.rm(path)
+    end
   end
 
   defp row_iodata({id, name}) do
