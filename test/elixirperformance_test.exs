@@ -144,6 +144,22 @@ defmodule ElixirPerformanceTest do
     assert_raise RuntimeError, "boom", fn ->
       ChapterFive.Concurrency.map_bounded([:fail], fn _ -> raise "boom" end, max_concurrency: 1)
     end
+
+    assert catch_throw(
+             ChapterFive.Concurrency.map_bounded(
+               [:fail],
+               fn _ -> throw(:worker_failure) end,
+               max_concurrency: 1
+             )
+           ) == :worker_failure
+
+    assert catch_exit(
+             ChapterFive.Concurrency.map_bounded(
+               [:fail],
+               fn _ -> exit(:worker_failure) end,
+               max_concurrency: 1
+             )
+           ) == :worker_failure
   end
 
   test "bounded concurrency reports task timeouts" do
@@ -154,6 +170,25 @@ defmodule ElixirPerformanceTest do
           Process.sleep(50)
           :finished
         end,
+        max_concurrency: 1,
+        timeout: 1
+      )
+    end
+  end
+
+  test "a chunked task times out as a whole chunk" do
+    assert_raise RuntimeError, "concurrent task failed: :timeout", fn ->
+      ChapterFive.Concurrency.map_bounded_chunked(
+        [:slow, :fast],
+        fn
+          :slow ->
+            Process.sleep(50)
+            :finished
+
+          :fast ->
+            :finished
+        end,
+        2,
         max_concurrency: 1,
         timeout: 1
       )
