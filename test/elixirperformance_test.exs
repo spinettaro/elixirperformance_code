@@ -56,68 +56,86 @@ defmodule ElixirPerformanceTest do
     assert :ets.info(table) == :undefined
   end
 
-  test "whole-file, streaming, and chunked processing return matching counts" do
+  test "whole-file, streaming, and chunked event summaries return matching results" do
     path = temporary_path("file-processing")
 
-    contents_by_expected_count =
+    contents_by_expected_summary =
       [
-        {"", 0},
-        {"\n", 1},
-        {"\n\n", 2},
-        {"first\r\nsecond\r\n", 2},
-        {"first\r\nsecond", 2},
-        {"last line", 1},
-        {"last line\n", 1},
-        {"first line\n\nlast line", 3},
-        {"first line\n\nlast line\n", 3}
+        {"", %{}},
+        {"upload,12", %{"upload" => {1, 12}}},
+        {"upload,12\n", %{"upload" => {1, 12}}},
+        {"upload,12\ndelete,3", %{"upload" => {1, 12}, "delete" => {1, 3}}},
+        {"upload,12\r\ndelete,3\r\n", %{"upload" => {1, 12}, "delete" => {1, 3}}},
+        {"upload,12\nupload,8", %{"upload" => {2, 20}}}
       ]
 
     try do
-      Enum.each(contents_by_expected_count, fn {contents, expected} ->
+      Enum.each(contents_by_expected_summary, fn {contents, expected} ->
         File.write!(path, contents)
 
-        assert ChapterFour.FileProcessing.count_lines_eager(path) == expected
-        assert ChapterFour.FileProcessing.count_lines_stream(path) == expected
-        assert ChapterFour.FileProcessing.count_records_chunked(path) == expected
-        assert ChapterFour.FileProcessing.count_bytes_eager(path) == byte_size(contents)
-        assert ChapterFour.FileProcessing.count_bytes_chunked(path) == byte_size(contents)
+        assert ChapterFour.FileProcessing.summarize_events_eager(path) == expected
+        assert ChapterFour.FileProcessing.summarize_events_stream(path) == expected
+        assert ChapterFour.FileProcessing.summarize_events_chunked(path) == expected
       end)
 
-      contents = "first line\n\n" <> String.duplicate("x", 70_000)
+      contents = "upload,12\n" <> String.duplicate("download,", 8_000)
       File.write!(path, contents)
 
-      assert ChapterFour.FileProcessing.count_records_chunked(path) == 3
-      assert ChapterFour.FileProcessing.count_lines_eager(path) == 3
-      assert ChapterFour.FileProcessing.count_lines_stream(path) == 3
+      for implementation <- [
+            &ChapterFour.FileProcessing.summarize_events_eager/1,
+            &ChapterFour.FileProcessing.summarize_events_stream/1,
+            &ChapterFour.FileProcessing.summarize_events_chunked/1
+          ] do
+        assert_raise ArgumentError, fn -> implementation.(path) end
+      end
 
       boundary_contents =
-        String.duplicate("x", 65_535) <>
-          "A\n" <>
-          String.duplicate("y", 65_536) <>
-          "tail"
+        String.duplicate("x", 65_535) <> ",1\nupload,7\nfinished,4"
 
       File.write!(path, boundary_contents)
 
-      assert ChapterFour.FileProcessing.count_records_chunked(path) == 2
-      assert ChapterFour.FileProcessing.count_lines_eager(path) == 2
-      assert ChapterFour.FileProcessing.count_lines_stream(path) == 2
+      long_event = String.duplicate("x", 65_535)
 
-      File.write!(path, contents)
+      expected = %{
+        long_event => {1, 1},
+        "upload" => {1, 7},
+        "finished" => {1, 4}
+      }
+
+      assert ChapterFour.FileProcessing.summarize_events_eager(path) == expected
+      assert ChapterFour.FileProcessing.summarize_events_stream(path) == expected
+      assert ChapterFour.FileProcessing.summarize_events_chunked(path) == expected
+
+      for invalid <- ["\n", "upload,\n", ",12\n", "upload,-1\n", "upload,1.5\n"] do
+        File.write!(path, invalid)
+
+        for implementation <- [
+              &ChapterFour.FileProcessing.summarize_events_eager/1,
+              &ChapterFour.FileProcessing.summarize_events_stream/1,
+              &ChapterFour.FileProcessing.summarize_events_chunked/1
+            ] do
+          assert_raise ArgumentError, fn -> implementation.(path) end
+        end
+      end
+
+      File.write!(path, "upload,12\nupload,8")
       memory = ChapterFour.FileProcessing.memory_usage(path)
-      assert memory.file_size_bytes == byte_size(contents)
+      assert memory.event_count == 1
+      assert memory.record_count == 2
       assert memory.eager_sampled_process_memory_bytes > 0
+      assert memory.line_stream_sampled_peak_process_memory_bytes > 0
       assert memory.chunked_sampled_peak_process_memory_bytes > 0
 
       assert_raise File.Error, fn ->
-        ChapterFour.FileProcessing.count_lines_eager(path <> "-missing")
+        ChapterFour.FileProcessing.summarize_events_eager(path <> "-missing")
       end
 
       assert_raise File.Error, fn ->
-        ChapterFour.FileProcessing.count_lines_stream(path <> "-missing")
+        ChapterFour.FileProcessing.summarize_events_stream(path <> "-missing")
       end
 
       assert_raise File.Error, fn ->
-        ChapterFour.FileProcessing.count_records_chunked(path <> "-missing")
+        ChapterFour.FileProcessing.summarize_events_chunked(path <> "-missing")
       end
     after
       File.rm!(path)

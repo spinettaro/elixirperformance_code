@@ -1,125 +1,166 @@
 defmodule ChapterFour.FileProcessing do
   @chunk_size 64 * 1024
 
-  def count_lines_eager(path) do
+  def summarize_events_eager(path) do
     contents = File.read!(path)
 
-    if contents == "" do
-      0
-    else
-      line_count = contents |> String.split("\n") |> length()
-      line_count - if(String.ends_with?(contents, "\n"), do: 1, else: 0)
-    end
+    records =
+      if contents == "" do
+        []
+      else
+        parts = :binary.split(contents, "\n", [:global])
+        if List.last(parts) == "", do: List.delete_at(parts, -1), else: parts
+      end
+
+    Enum.reduce(records, %{}, &aggregate_record/2)
   end
 
-  def count_lines_stream(path) do
+  def summarize_events_stream(path) do
     path
     |> File.stream!()
-    |> Enum.reduce(0, fn _line, count -> count + 1 end)
+    |> Enum.reduce(%{}, fn line, totals ->
+      line
+      |> strip_line_ending()
+      |> aggregate_record(totals)
+    end)
   end
 
-  def count_bytes_eager(path) do
-    path
-    |> File.read!()
-    |> byte_size()
-  end
-
-  def count_bytes_chunked(path) do
-    path
-    |> File.stream!([], @chunk_size)
-    |> Enum.reduce(0, fn chunk, total -> total + byte_size(chunk) end)
-  end
-
-  def count_records_chunked(path) do
-    {carry, complete_records} =
+  def summarize_events_chunked(path) do
+    {carry, totals} =
       path
       |> File.stream!([], @chunk_size)
-      |> Enum.reduce({<<>>, 0}, fn chunk, {carry, total} ->
-        combined = carry <> chunk
-        parts = :binary.split(combined, "\n", [:global])
+      |> Enum.reduce({<<>>, %{}}, fn chunk, {carry, totals} ->
+        {complete, remainder} = split_complete_records(carry <> chunk)
 
-        if String.ends_with?(combined, "\n") do
-          {<<>>, total + length(parts) - 1}
-        else
-          remainder = List.last(parts)
-          {remainder, total + length(parts) - 1}
-        end
+        totals = Enum.reduce(complete, totals, &aggregate_record/2)
+        {remainder, totals}
       end)
 
-    complete_records + if(carry == "", do: 0, else: 1)
+    if carry == "", do: totals, else: aggregate_record(carry, totals)
   end
 
   def memory_usage(path) do
     eager =
       in_isolated_process(fn ->
         contents = File.read!(path)
-        {byte_size(contents), process_memory_bytes()}
+
+        records =
+          if contents == "" do
+            []
+          else
+            parts = :binary.split(contents, "\n", [:global])
+            if List.last(parts) == "", do: List.delete_at(parts, -1), else: parts
+          end
+
+        result = Enum.reduce(records, %{}, &aggregate_record/2)
+        {result, process_memory_bytes()}
+      end)
+
+    line_stream =
+      in_isolated_process(fn ->
+        path
+        |> File.stream!()
+        |> Enum.reduce({%{}, 0}, fn line, {totals, peak_memory} ->
+          totals = aggregate_record(strip_line_ending(line), totals)
+          {totals, max(peak_memory, process_memory_bytes())}
+        end)
       end)
 
     chunked =
       in_isolated_process(fn ->
         path
         |> File.stream!([], @chunk_size)
-        |> Enum.reduce({0, 0}, fn chunk, {total, peak_memory} ->
-          current_memory = process_memory_bytes()
-          {total + byte_size(chunk), max(peak_memory, current_memory)}
+        |> Enum.reduce({<<>>, %{}, 0}, fn chunk, {carry, totals, peak_memory} ->
+          {complete, remainder} = split_complete_records(carry <> chunk)
+          totals = Enum.reduce(complete, totals, &aggregate_record/2)
+          {remainder, totals, max(peak_memory, process_memory_bytes())}
+        end)
+        |> then(fn {carry, totals, peak_memory} ->
+          totals = if(carry == "", do: totals, else: aggregate_record(carry, totals))
+          {totals, max(peak_memory, process_memory_bytes())}
         end)
       end)
 
-    {eager_bytes, eager_memory} = eager
-    {chunked_bytes, chunked_memory} = chunked
+    {expected, eager_memory} = eager
+    {line_result, line_memory} = line_stream
+    {chunked_result, chunked_memory} = chunked
 
-    if eager_bytes != chunked_bytes do
-      raise "whole-file and chunked reads returned different byte counts"
+    if expected != line_result or expected != chunked_result do
+      raise "event summaries differed between input strategies"
     end
 
     %{
-      file_size_bytes: eager_bytes,
+      event_count: map_size(expected),
+      record_count: expected |> Map.values() |> Enum.reduce(0, &(elem(&1, 0) + &2)),
       eager_sampled_process_memory_bytes: eager_memory,
+      line_stream_sampled_peak_process_memory_bytes: line_memory,
       chunked_sampled_peak_process_memory_bytes: chunked_memory
     }
   end
 
-  def benchmark_bytes(path) do
-    memory = memory_usage(path)
-    IO.inspect(Map.put(memory, :chunk_size_bytes, @chunk_size))
-
-    Benchee.run(
-      %{
-        "read whole file" => fn -> count_bytes_eager(path) end,
-        "stream in 64 KiB chunks" => fn -> count_bytes_chunked(path) end
-      },
-      time: 5
-    )
-  end
-
-  def benchmark_records(path) do
-    expected = count_records_chunked(path)
+  def benchmark_events(path) do
+    expected = summarize_events_chunked(path)
 
     implementations = [
-      count_lines_eager: &count_lines_eager/1,
-      count_lines_stream: &count_lines_stream/1,
-      count_records_chunked: &count_records_chunked/1
+      summarize_events_eager: &summarize_events_eager/1,
+      summarize_events_stream: &summarize_events_stream/1,
+      summarize_events_chunked: &summarize_events_chunked/1
     ]
 
     Enum.each(implementations, fn {name, implementation} ->
       actual = implementation.(path)
 
       if actual != expected do
-        raise "#{name} returned #{actual}, expected #{expected}"
+        raise "#{name} returned #{inspect(actual)}, expected #{inspect(expected)}"
       end
     end)
 
-    IO.inspect(%{record_count: expected, chunk_size_bytes: @chunk_size})
+    IO.inspect(Map.put(memory_usage(path), :chunk_size_bytes, @chunk_size))
 
     Benchee.run(
       %{
-        "read whole file" => fn -> count_lines_eager(path) end,
-        "stream lines" => fn -> count_lines_stream(path) end,
-        "stream 64 KiB chunks" => fn -> count_records_chunked(path) end
+        "read whole file" => fn -> summarize_events_eager(path) end,
+        "stream lines" => fn -> summarize_events_stream(path) end,
+        "stream 64 KiB chunks" => fn -> summarize_events_chunked(path) end
       },
       time: 5
     )
+  end
+
+  defp split_complete_records(combined) do
+    parts = :binary.split(combined, "\n", [:global])
+
+    if List.last(parts) == "" do
+      {List.delete_at(parts, -1), ""}
+    else
+      {List.delete_at(parts, -1), List.last(parts)}
+    end
+  end
+
+  defp strip_line_ending(line) do
+    line
+    |> String.trim_trailing("\n")
+    |> String.trim_trailing("\r")
+  end
+
+  defp aggregate_record(record, totals) do
+    record = String.trim_trailing(record, "\r")
+
+    case :binary.split(record, ",") do
+      [event, byte_text] when event != "" and byte_text != "" ->
+        case Integer.parse(byte_text) do
+          {bytes, ""} when bytes >= 0 ->
+            Map.update(totals, event, {1, bytes}, fn {count, total_bytes} ->
+              {count + 1, total_bytes + bytes}
+            end)
+
+          _ ->
+            raise ArgumentError, "invalid event record: #{inspect(record)}"
+        end
+
+      _ ->
+        raise ArgumentError, "invalid event record: #{inspect(record)}"
+    end
   end
 
   defp process_memory_bytes do
