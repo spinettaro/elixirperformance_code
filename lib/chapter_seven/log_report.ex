@@ -125,42 +125,61 @@ defmodule ChapterSeven.LogReport do
   end
 
   def benchmark(count \\ 100_000) do
-    input_path =
-      Path.join(System.tmp_dir!(), "elixir-1brc-#{System.unique_integer([:positive])}.txt")
-
-    baseline_path = input_path <> ".baseline"
-    optimized_path = input_path <> ".optimized"
-    chunked_path = input_path <> ".chunked"
-    parallel_path = input_path <> ".parallel"
-
-    try do
-      write_fixture(input_path, count)
-
+    with_fixture(count, fn input_path, output_path ->
       {:ok, report} = verify(input_path)
 
       IO.inspect(%{
         records: count,
+        input_bytes: File.stat!(input_path).size,
         stations: map_size(parse_report(report)),
         output_bytes: byte_size(report)
       })
 
       Benchee.run(
         %{
-          "text parsing baseline" => fn -> baseline(input_path, baseline_path) end,
-          "binary parsing optimized" => fn -> optimized(input_path, optimized_path) end,
-          "64 KB chunk parsing" => fn -> chunked(input_path, chunked_path) end,
-          "parallel 25k-row chunks" => fn -> parallel(input_path, parallel_path) end
+          "text parsing baseline" => fn -> baseline(input_path, output_path) end,
+          "binary parsing optimized" => fn -> optimized(input_path, output_path) end,
+          "64 KB chunk parsing" => fn -> chunked(input_path, output_path) end,
+          "parallel 25k-row chunks" => fn -> parallel(input_path, output_path) end
         },
         time: 5,
-        memory_time: 2,
-        profile_after: true
+        memory_time: 2
       )
+    end)
+  end
+
+  # eprof only follows the calling process, so the parallel variant is excluded.
+  def profile(implementation \\ :baseline, count \\ 1_000_000)
+      when implementation in [:baseline, :optimized, :chunked] do
+    with_fixture(count, fn input_path, output_path ->
+      Benchee.run(
+        %{
+          "#{implementation}" => fn ->
+            apply(__MODULE__, implementation, [input_path, output_path])
+          end
+        },
+        warmup: 0,
+        time: 0.1,
+        memory_time: 0,
+        profile_after: true,
+        formatters: [],
+        print: [benchmarking: false, configuration: false]
+      )
+    end)
+  end
+
+  defp with_fixture(count, fun) do
+    input_path =
+      Path.join(System.tmp_dir!(), "elixir-1brc-#{System.unique_integer([:positive])}.txt")
+
+    output_path = input_path <> ".report"
+
+    try do
+      write_fixture(input_path, count)
+      fun.(input_path, output_path)
     after
       File.rm(input_path)
-      File.rm(baseline_path)
-      File.rm(optimized_path)
-      File.rm(chunked_path)
-      File.rm(parallel_path)
+      File.rm(output_path)
     end
   end
 
@@ -231,17 +250,18 @@ defmodule ChapterSeven.LogReport do
   end
 
   defp strip_line_ending(line) do
-    case :binary.last(line) do
-      10 ->
-        line = binary_part(line, 0, byte_size(line) - 1)
+    line
+    |> strip_suffix(?\n)
+    |> strip_suffix(?\r)
+  end
 
-        case :binary.last(line) do
-          13 -> binary_part(line, 0, byte_size(line) - 1)
-          _ -> line
-        end
+  defp strip_suffix(<<>> = line, _byte), do: line
 
-      _ ->
-        line
+  defp strip_suffix(line, byte) do
+    if :binary.last(line) == byte do
+      binary_part(line, 0, byte_size(line) - 1)
+    else
+      line
     end
   end
 
@@ -281,7 +301,7 @@ defmodule ChapterSeven.LogReport do
         ]
       end)
 
-    File.write!(path, IO.iodata_to_binary(rows))
+    File.write!(path, rows)
   end
 
   defp format_temperature(tenths) when tenths < 0 do

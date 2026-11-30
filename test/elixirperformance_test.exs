@@ -426,6 +426,33 @@ defmodule ElixirPerformanceTest do
     end
   end
 
+  test "1BRC-style workload matches a hand-computed report" do
+    input_path = temporary_path("elixir-1brc-expected")
+
+    try do
+      # Covers negative values, a CRLF line, and a final line without a newline.
+      File.write!(input_path, "Hamburg;12.0\nBerlin;-3.4\nHamburg;-5.6\r\nBerlin;0.0\nOslo;-0.4")
+
+      assert ChapterSeven.LogReport.verify(input_path) ==
+               {:ok, "Berlin=-3.4/0.0/-1.7\nHamburg=-5.6/12.0/3.2\nOslo=-0.4/-0.4/-0.4\n"}
+    after
+      File.rm(input_path)
+    end
+  end
+
+  test "1BRC-style implementations agree across chunk and batch boundaries" do
+    input_path = temporary_path("elixir-1brc-large")
+
+    try do
+      # About 700 KB: several 64 KB reads and three 25,000-row parallel batches.
+      ChapterSeven.LogReport.write_fixture(input_path, 60_000)
+      assert {:ok, report} = ChapterSeven.LogReport.verify(input_path)
+      assert length(String.split(report, "\n", trim: true)) == 12
+    after
+      File.rm(input_path)
+    end
+  end
+
   test "1BRC-style fixture supports an empty input" do
     input_path = temporary_path("elixir-1brc-empty")
 
