@@ -38,7 +38,7 @@ section has a benchmark:
 ChapterOne.Benchmark.benchmarking_fibonacci()
 ChapterTwo.Lists.Benchmark.concatenation()
 ChapterThree.Lookup.Benchmark.mapset_vs_list_vs_ets()
-ChapterFour.FileProcessing.benchmark_bytes("path/to/a/file")
+ChapterFour.FileProcessing.benchmark_events("path/to/an/events.log")
 ChapterFour.FileProcessing.memory_usage("path/to/a/file")
 ChapterFive.Concurrency.benchmark(
   1..10_000,
@@ -53,8 +53,9 @@ ChapterSeven.LogReport.benchmark_parallel(1_000_000)
 ChapterSeven.LogReport.profile(:baseline)
 ```
 
-The file-processing examples need a readable file path. The concurrency, iodata, lookup, and 1BRC-style benchmarks build their own
-sample inputs.
+The file-processing examples need a readable `event_name,non_negative_bytes`
+file, with one record per line. The concurrency, iodata, lookup, and
+1BRC-style benchmarks build their own sample inputs.
 Some benchmarks run for several seconds and print environment and memory
 details; check the function being run before starting a long comparison.
 
