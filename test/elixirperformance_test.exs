@@ -62,6 +62,8 @@ defmodule ElixirPerformanceTest do
     contents_by_expected_count =
       [
         {"", 0},
+        {"\n", 1},
+        {"\n\n", 2},
         {"last line", 1},
         {"last line\n", 1},
         {"first line\n\nlast line", 3},
@@ -93,6 +95,14 @@ defmodule ElixirPerformanceTest do
 
       assert_raise File.Error, fn ->
         ChapterFour.FileProcessing.count_lines_eager(path <> "-missing")
+      end
+
+      assert_raise File.Error, fn ->
+        ChapterFour.FileProcessing.count_lines_stream(path <> "-missing")
+      end
+
+      assert_raise File.Error, fn ->
+        ChapterFour.FileProcessing.count_records_chunked(path <> "-missing")
       end
     after
       File.rm!(path)
