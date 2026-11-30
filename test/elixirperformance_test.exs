@@ -64,6 +64,8 @@ defmodule ElixirPerformanceTest do
         {"", 0},
         {"\n", 1},
         {"\n\n", 2},
+        {"first\r\nsecond\r\n", 2},
+        {"first\r\nsecond", 2},
         {"last line", 1},
         {"last line\n", 1},
         {"first line\n\nlast line", 3},
@@ -88,6 +90,19 @@ defmodule ElixirPerformanceTest do
       assert ChapterFour.FileProcessing.count_lines_eager(path) == 3
       assert ChapterFour.FileProcessing.count_lines_stream(path) == 3
 
+      boundary_contents =
+        String.duplicate("x", 65_535) <>
+          "A\n" <>
+          String.duplicate("y", 65_536) <>
+          "tail"
+
+      File.write!(path, boundary_contents)
+
+      assert ChapterFour.FileProcessing.count_records_chunked(path) == 2
+      assert ChapterFour.FileProcessing.count_lines_eager(path) == 2
+      assert ChapterFour.FileProcessing.count_lines_stream(path) == 2
+
+      File.write!(path, contents)
       memory = ChapterFour.FileProcessing.memory_usage(path)
       assert memory.file_size_bytes == byte_size(contents)
       assert memory.eager_sampled_process_memory_bytes > 0

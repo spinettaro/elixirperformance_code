@@ -93,6 +93,35 @@ defmodule ChapterFour.FileProcessing do
     )
   end
 
+  def benchmark_records(path) do
+    expected = count_records_chunked(path)
+
+    implementations = [
+      count_lines_eager: &count_lines_eager/1,
+      count_lines_stream: &count_lines_stream/1,
+      count_records_chunked: &count_records_chunked/1
+    ]
+
+    Enum.each(implementations, fn {name, implementation} ->
+      actual = implementation.(path)
+
+      if actual != expected do
+        raise "#{name} returned #{actual}, expected #{expected}"
+      end
+    end)
+
+    IO.inspect(%{record_count: expected, chunk_size_bytes: @chunk_size})
+
+    Benchee.run(
+      %{
+        "read whole file" => fn -> count_lines_eager(path) end,
+        "stream lines" => fn -> count_lines_stream(path) end,
+        "stream 64 KiB chunks" => fn -> count_records_chunked(path) end
+      },
+      time: 5
+    )
+  end
+
   defp process_memory_bytes do
     {:memory, process_memory} = Process.info(self(), :memory)
     {:binary, binaries} = Process.info(self(), :binary)
