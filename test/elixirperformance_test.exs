@@ -453,6 +453,47 @@ defmodule ElixirPerformanceTest do
     end
   end
 
+  test "1BRC-style optimized parsers reject records outside the one-decimal format" do
+    input_path = temporary_path("elixir-1brc-malformed")
+
+    try do
+      for line <- ["Oslo;5", "Oslo;1.23", "Oslo;12.0 ", "Oslo;-", "Oslo;", "Oslo 12.0", ""] do
+        File.write!(input_path, "Oslo;1.0\n" <> line <> "\n")
+        output_path = input_path <> ".report"
+
+        for implementation <- [:optimized, :chunked] do
+          assert_raise ArgumentError, fn ->
+            apply(ChapterSeven.LogReport, implementation, [input_path, output_path])
+          end
+        end
+      end
+    after
+      File.rm(input_path)
+      File.rm(input_path <> ".report")
+    end
+  end
+
+  test "1BRC-style implementations agree with many stations and custom parallel settings" do
+    input_path = temporary_path("elixir-1brc-stations")
+    output_path = input_path <> ".report"
+
+    try do
+      ChapterSeven.LogReport.write_fixture(input_path, 20_000, stations: 413)
+      assert {:ok, report} = ChapterSeven.LogReport.verify(input_path)
+      assert length(String.split(report, "\n", trim: true)) == 413
+
+      ChapterSeven.LogReport.parallel(input_path, output_path,
+        batch_size: 1_000,
+        max_concurrency: 2
+      )
+
+      assert File.read!(output_path) == report
+    after
+      File.rm(input_path)
+      File.rm(output_path)
+    end
+  end
+
   test "1BRC-style fixture supports an empty input" do
     input_path = temporary_path("elixir-1brc-empty")
 

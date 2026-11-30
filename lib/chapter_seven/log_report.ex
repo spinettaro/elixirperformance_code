@@ -2,21 +2,16 @@ defmodule ChapterSeven.LogReport do
   @stations ~w(Hamburg Berlin London Tokyo Sydney Auckland Lima Oslo Paris Cairo Mumbai Nairobi)
   @chunk_size 64 * 1024
 
-  def write_fixture(path, count \\ 100_000)
+  def write_fixture(path, count \\ 100_000, opts \\ []) when is_integer(count) and count >= 0 do
+    stations = stations(Keyword.get(opts, :stations, length(@stations)))
+    station_count = tuple_size(stations)
 
-  def write_fixture(path, 0) do
-    File.write!(path, "")
-    path
-  end
-
-  def write_fixture(path, count) when is_integer(count) and count >= 0 do
     File.open!(path, [:write, :binary], fn device ->
-      Enum.each(1..count, fn id ->
-        station = Enum.at(@stations, rem(id - 1, length(@stations)))
+      for id <- 1..count//1 do
+        station = elem(stations, rem(id - 1, station_count))
         tenths = rem(id * 37, 500) - 250
-        temperature = format_temperature(tenths)
-        IO.binwrite(device, [station, ";", temperature, "\n"])
-      end)
+        IO.binwrite(device, [station, ";", format_temperature(tenths), "\n"])
+      end
     end)
 
     path
@@ -75,22 +70,22 @@ defmodule ChapterSeven.LogReport do
     write_report(output_path, measurements)
   end
 
-  def parallel(input_path, output_path) do
+  def parallel(input_path, output_path, opts \\ []) do
+    batch_size = Keyword.get(opts, :batch_size, 25_000)
+    max_concurrency = Keyword.get(opts, :max_concurrency, System.schedulers_online())
+
     measurements =
       input_path
       |> File.stream!([], :line)
-      |> Stream.chunk_every(25_000)
+      |> Stream.chunk_every(batch_size)
       |> Task.async_stream(
-        fn lines ->
-          Enum.reduce(lines, %{}, fn line, acc -> parse_line(line, acc) end)
-        end,
+        fn lines -> Enum.reduce(lines, %{}, &parse_line/2) end,
         ordered: false,
-        max_concurrency: System.schedulers_online(),
+        max_concurrency: max_concurrency,
         timeout: :infinity
       )
-      |> Enum.reduce(%{}, fn
-        {:ok, partial}, measurements -> merge_measurements(measurements, partial)
-        {:exit, reason}, _measurements -> raise "worker failed: #{inspect(reason)}"
+      |> Enum.reduce(%{}, fn {:ok, partial}, measurements ->
+        merge_measurements(measurements, partial)
       end)
 
     write_report(output_path, measurements)
@@ -124,8 +119,8 @@ defmodule ChapterSeven.LogReport do
     end
   end
 
-  def benchmark(count \\ 100_000) do
-    with_fixture(count, fn input_path, output_path ->
+  def benchmark(count \\ 100_000, opts \\ []) do
+    with_fixture(count, opts, fn input_path, output_path ->
       {:ok, report} = verify(input_path)
 
       IO.inspect(%{
@@ -148,10 +143,32 @@ defmodule ChapterSeven.LogReport do
     end)
   end
 
+  # Varies one parallel setting at a time, as in the concurrency chapter.
+  def benchmark_parallel(count \\ 1_000_000, opts \\ []) do
+    with_fixture(count, opts, fn input_path, output_path ->
+      {:ok, _report} = verify(input_path)
+
+      batch_sizes =
+        for size <- [2_500, 25_000, 250_000], do: {"batch #{size}, limit 10", size, 10}
+
+      limits = for limit <- [1, 2, 4, 8], do: {"batch 25000, limit #{limit}", 25_000, limit}
+
+      scenarios =
+        Map.new(batch_sizes ++ limits, fn {name, batch_size, limit} ->
+          {name,
+           fn ->
+             parallel(input_path, output_path, batch_size: batch_size, max_concurrency: limit)
+           end}
+        end)
+
+      Benchee.run(scenarios, time: 5, memory_time: 0)
+    end)
+  end
+
   # eprof only follows the calling process, so the parallel variant is excluded.
-  def profile(implementation \\ :baseline, count \\ 1_000_000)
+  def profile(implementation \\ :baseline, count \\ 1_000_000, opts \\ [])
       when implementation in [:baseline, :optimized, :chunked] do
-    with_fixture(count, fn input_path, output_path ->
+    with_fixture(count, opts, fn input_path, output_path ->
       Benchee.run(
         %{
           "#{implementation}" => fn ->
@@ -168,14 +185,14 @@ defmodule ChapterSeven.LogReport do
     end)
   end
 
-  defp with_fixture(count, fun) do
+  defp with_fixture(count, opts, fun) do
     input_path =
       Path.join(System.tmp_dir!(), "elixir-1brc-#{System.unique_integer([:positive])}.txt")
 
     output_path = input_path <> ".report"
 
     try do
-      write_fixture(input_path, count)
+      write_fixture(input_path, count, opts)
       fun.(input_path, output_path)
     after
       File.rm(input_path)
@@ -265,22 +282,26 @@ defmodule ChapterSeven.LogReport do
     end
   end
 
-  defp temperature_tenths(<<"-", rest::binary>>) do
-    -parse_positive_temperature(rest, 0)
+  # Accepts only an optional minus sign, digits, a dot, and exactly one decimal digit.
+  defp temperature_tenths(<<"-", rest::binary>>), do: -positive_tenths(rest)
+  defp temperature_tenths(temperature), do: positive_tenths(temperature)
+
+  defp positive_tenths(<<digit, rest::binary>>) when digit in ?0..?9,
+    do: whole_digits(rest, digit - ?0)
+
+  defp positive_tenths(_), do: invalid_temperature()
+
+  defp whole_digits(<<digit, rest::binary>>, value) when digit in ?0..?9,
+    do: whole_digits(rest, value * 10 + digit - ?0)
+
+  defp whole_digits(<<".", tenth>>, value) when tenth in ?0..?9,
+    do: value * 10 + tenth - ?0
+
+  defp whole_digits(_, _), do: invalid_temperature()
+
+  defp invalid_temperature do
+    raise ArgumentError, "temperature must look like 12.3 or -0.4"
   end
-
-  defp temperature_tenths(temperature) do
-    parse_positive_temperature(temperature, 0)
-  end
-
-  defp parse_positive_temperature(<<>>, value), do: value
-
-  defp parse_positive_temperature(<<".", rest::binary>>, value),
-    do: parse_positive_temperature(rest, value)
-
-  defp parse_positive_temperature(<<digit, rest::binary>>, value)
-       when digit >= ?0 and digit <= ?9,
-       do: parse_positive_temperature(rest, value * 10 + digit - ?0)
 
   defp write_report(path, measurements) do
     rows =
@@ -302,6 +323,15 @@ defmodule ChapterSeven.LogReport do
       end)
 
     File.write!(path, rows)
+  end
+
+  defp stations(count) when count <= length(@stations) do
+    @stations |> Enum.take(count) |> List.to_tuple()
+  end
+
+  defp stations(count) do
+    extra = for index <- (length(@stations) + 1)..count, do: "Station #{index}"
+    List.to_tuple(@stations ++ extra)
   end
 
   defp format_temperature(tenths) when tenths < 0 do
