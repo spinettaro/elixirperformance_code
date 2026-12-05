@@ -1,7 +1,7 @@
 # Elixir High Performance - Companion Code
 
 This Mix project contains the runnable examples and benchmarks for the
-[Elixir High Performance book](https://github.com/spinettaro/elixirhighperformance).
+[Elixir High Performance book](https://leanpub.com/elixirhighperformance).
 It contains code for the book sections with runnable examples; the
 Introduction, Prerequisites, and Appendices do not need companion code.
 
