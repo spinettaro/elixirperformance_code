@@ -16,7 +16,7 @@ defmodule ChapterThree.Lookup.Benchmark do
       profile_after: true,
       memory_time: 2,
       inputs: %{
-        "beginning" => 100,
+        "beginning" => 1,
         "middle" => 50_000,
         "end" => 100_000
       }
@@ -41,7 +41,7 @@ defmodule ChapterThree.Lookup.Benchmark do
       profile_after: true,
       memory_time: 2,
       inputs: %{
-        "beginning" => 100,
+        "beginning" => 1,
         "middle" => 50_000,
         "end" => 100_000
       }
