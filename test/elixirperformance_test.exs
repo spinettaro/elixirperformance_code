@@ -29,6 +29,18 @@ defmodule ElixirPerformanceTest do
     end
   end
 
+  test "membership benchmark scenarios agree for hits, misses, and duplicate or empty input" do
+    for list <- [[], [1, 2, 1]], with_creation <- [false, true] do
+      scenarios = ChapterTwo.Lookup.Benchmark.membership_scenarios(list, with_creation)
+
+      assert Map.keys(scenarios) |> Enum.sort() == ["list", "map", "mapset"]
+
+      for input <- [1, 2, 3], {_name, scenario} <- scenarios do
+        assert scenario.(input) == Enum.member?(list, input)
+      end
+    end
+  end
+
   test "ETS key-value storage can be read, updated, measured, and deleted" do
     table = ChapterThree.KeyValueStore.start()
 

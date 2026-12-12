@@ -1,52 +1,9 @@
 defmodule ChapterThree.Lookup.Benchmark do
-  def mapset_vs_list() do
-    list = Enum.to_list(1..100_000)
-    mapset = MapSet.new(list)
+  @deprecated "Use ChapterTwo.Lookup.Benchmark.mapset_vs_list/0"
+  defdelegate mapset_vs_list(), to: ChapterTwo.Lookup.Benchmark
 
-    Benchee.run(
-      %{
-        "mapset" => fn input ->
-          Enum.each(1..100, fn _item -> MapSet.member?(mapset, input) end)
-        end,
-        "list" => fn input ->
-          Enum.each(1..100, fn _item -> Enum.member?(list, input) end)
-        end
-      },
-      time: 5,
-      profile_after: true,
-      memory_time: 2,
-      inputs: %{
-        "beginning" => 1,
-        "middle" => 50_000,
-        "end" => 100_000
-      }
-    )
-  end
-
-  def mapset_vs_list_with_creation() do
-    list = Enum.to_list(1..100_000)
-
-    Benchee.run(
-      %{
-        "mapset" => fn input ->
-          mapset = MapSet.new(list)
-          Enum.each(1..100, fn _item -> MapSet.member?(mapset, input) end)
-        end,
-        "list" => fn input ->
-          list = Enum.to_list(1..100_000)
-          Enum.each(1..100, fn _item -> Enum.member?(list, input) end)
-        end
-      },
-      time: 5,
-      profile_after: true,
-      memory_time: 2,
-      inputs: %{
-        "beginning" => 1,
-        "middle" => 50_000,
-        "end" => 100_000
-      }
-    )
-  end
+  @deprecated "Use ChapterTwo.Lookup.Benchmark.mapset_vs_list_with_creation/0"
+  defdelegate mapset_vs_list_with_creation(), to: ChapterTwo.Lookup.Benchmark
 
   def mapset_vs_list_vs_ets() do
     {list_setup_us, list} = :timer.tc(fn -> Enum.to_list(1..100_000) end)

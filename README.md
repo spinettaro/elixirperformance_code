@@ -5,9 +5,9 @@ This Mix project contains the runnable examples and benchmarks for the
 It contains code for the book sections with runnable examples; the
 Introduction, Prerequisites, and Appendices do not need companion code.
 
-The numbered code groups under `lib/` are not the printed book chapter
-numbers. A code group may support more than one book section. Use the map
-below to find the examples for the chapter you are reading.
+The numbered code groups under `lib/` follow the book's technical chapter
+sequence. Introduction, Prerequisites, and Appendices are not code groups.
+Use the map below to find the examples for the chapter you are reading.
 
 ## Requirements
 
@@ -37,6 +37,8 @@ section has a benchmark:
 ```elixir
 ChapterOne.Benchmark.benchmarking_fibonacci()
 ChapterTwo.Lists.Benchmark.concatenation()
+ChapterTwo.Lookup.Benchmark.mapset_vs_list()
+ChapterTwo.Lookup.Benchmark.mapset_vs_list_with_creation()
 ChapterThree.Lookup.Benchmark.mapset_vs_list_vs_ets()
 ChapterFour.FileProcessing.benchmark_events("path/to/an/events.log")
 ChapterFour.FileProcessing.memory_usage("path/to/a/file")
@@ -66,7 +68,7 @@ details; check the function being run before starting a long comparison.
 | Introduction | No code; introduces the book's goals |
 | Prerequisites | No code; explains requirements and setup |
 | Performance fundamentals | `lib/chapter_one` — profiling and Fibonacci |
-| Working effectively with Elixir Data Structures | `lib/chapter_two` — lists and data-structure examples |
+| Working effectively with Elixir Data Structures | `lib/chapter_two` — list examples and list, MapSet, and map membership benchmarks |
 | Lookup Storage: Choosing for Access, Updates, and Lifetime | `lib/chapter_three` — lookup, ETS, and `:persistent_term` examples |
 | Streaming Data and Memory Efficiency | `lib/chapter_four` — lazy pipelines and file processing |
 | Concurrency and the BEAM | `lib/chapter_five` — bounded concurrency |
@@ -77,5 +79,9 @@ details; check the function being run before starting a long comparison.
 The `ChapterOne` through `ChapterSeven` module namespaces follow the code
 groups and their order in the book.
 `test/` contains focused correctness and lifecycle tests for the examples.
+Most are collected in `test/elixirperformance_test.exs`, which checks behavior
+across chapters, such as equivalent results, edge cases, and resource cleanup.
+Run them with `mix test`. These tests check correctness, not benchmark speed;
+use the benchmark entry points above to measure performance.
 
 The book repository contains the Markua manuscript and chapter order.
