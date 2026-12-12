@@ -556,8 +556,23 @@ defmodule ElixirPerformanceTest do
       ChapterSeven.LogReport.write_fixture(input_path, 0)
       assert {:ok, report} = ChapterSeven.LogReport.verify(input_path)
       assert report == ""
+
+      ChapterSeven.LogReport.write_fixture(input_path, 0, stations: 0)
+      assert File.read!(input_path) == ""
     after
       File.rm(input_path)
+    end
+  end
+
+  test "1BRC-style fixture rejects non-positive stations only when records are requested" do
+    input_path = temporary_path("elixir-1brc-no-stations")
+
+    for stations <- [0, -1] do
+      assert_raise ArgumentError,
+                   "stations must be a positive integer when count is greater than zero, got: #{stations}",
+                   fn ->
+                     ChapterSeven.LogReport.write_fixture(input_path, 1, stations: stations)
+                   end
     end
   end
 

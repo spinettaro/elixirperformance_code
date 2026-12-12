@@ -3,7 +3,14 @@ defmodule ChapterSeven.LogReport do
   @chunk_size 64 * 1024
 
   def write_fixture(path, count \\ 100_000, opts \\ []) when is_integer(count) and count >= 0 do
-    stations = stations(Keyword.get(opts, :stations, length(@stations)))
+    requested_stations = Keyword.get(opts, :stations, length(@stations))
+
+    if count > 0 and (not is_integer(requested_stations) or requested_stations <= 0) do
+      raise ArgumentError,
+            "stations must be a positive integer when count is greater than zero, got: #{inspect(requested_stations)}"
+    end
+
+    stations = if count == 0, do: {}, else: stations(requested_stations)
     station_count = tuple_size(stations)
 
     File.open!(path, [:write, :binary], fn device ->
